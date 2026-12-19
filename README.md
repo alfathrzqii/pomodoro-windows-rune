@@ -11,6 +11,9 @@ A cross-platform, native GPU-rendered desktop Pomodoro timer for **Windows, macO
   <img src="docs/preview-light.png" alt="Pomodorune Light Mode" width="260" />
   <img src="docs/preview-settings.png" alt="Pomodorune Settings Panel" width="260" />
 </p>
+<p align="center">
+  <img src="docs/preview-mini.png" alt="Pomodorune Compact Mini Mode" width="300" />
+</p>
 
 ## Features
 
