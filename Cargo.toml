@@ -8,7 +8,7 @@ repository = "https://github.com/alfathrzqii/pomodoro-windows-rune"
 description = "Native GPU-rendered Pomodoro desktop timer for Windows built with Rune"
 
 [features]
-snapshot = ["rune/headless", "rune/png"]
+snapshot = ["rune/devtools", "rune/png"]
 
 [dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "a605a5dde39e4d9ec14ca11e64974a0ecab3b0b6", default-features = false, features = [

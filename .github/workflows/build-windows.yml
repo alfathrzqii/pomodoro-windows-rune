@@ -31,6 +31,7 @@ permissions:
 jobs:
   build-windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,13 +46,6 @@ jobs:
 
       - name: Run unit and headless Rune UI tests
         run: cargo test --locked || cargo test
-
-      - name: Capture headless Light & Dark PNG previews
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path dist\previews | Out-Null
-          cargo run --features snapshot -- --snap dist\previews\preview-dark.png --scene running --size 420x580 --scale 2
-          cargo run --features snapshot -- --snap dist\previews\preview-light.png --scene light --size 420x580 --scale 2
 
       - name: Build Windows release binary
         run: cargo build --release
@@ -72,10 +66,3 @@ jobs:
           name: pomodoro-windows-rune-x86_64
           path: dist/pomodoro-windows-rune-x86_64.zip
           retention-days: 30
-
-      - name: Upload headless preview screenshots
-        uses: actions/upload-artifact@v4
-        with:
-          name: pomodoro-previews
-          path: dist/previews/*.png
-          retention-days: 14
