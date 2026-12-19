@@ -48,7 +48,7 @@ pub fn view(s: &PomodoroState, cx: &mut Cx<PomodoroState>) -> El {
         .w_full()
         .h_full()
         .padding(24.0)
-        .gap(20.0)
+        .gap(18.0)
         .fill(t.bg)
         .child(header)
         .child(body)
@@ -235,18 +235,23 @@ fn build_timer_view(
             text_secondary,
         ));
 
+    let shortcut_hint = text("Space Start/Pause  ·  R Reset  ·  S Skip  ·  1–3 Mode")
+        .font(TextStyle::new(11.0, 440.0))
+        .color(text_secondary.alpha(0.75));
+
     col()
         .key("timer-view")
         .w_full()
         .grow(1.0)
         .items_center()
-        .gap(24.0)
+        .gap(16.0)
         .child(mode_picker)
         .child(spacer())
         .child(ring_box)
         .child(controls)
         .child(spacer())
         .child(stats_card)
+        .child(shortcut_hint)
 }
 
 fn stat_cell(label: &str, value: String, primary: Color, secondary: Color) -> El {
@@ -274,7 +279,7 @@ fn build_settings_view(
         .w_full()
         .px(16.0)
         .py(14.0)
-        .gap(12.0)
+        .gap(10.0)
         .radius(radius::MD)
         .fill(card_bg)
         .child(
@@ -324,13 +329,36 @@ fn build_settings_view(
         .w_full()
         .px(16.0)
         .py(14.0)
-        .gap(12.0)
+        .gap(10.0)
         .radius(radius::MD)
         .fill(card_bg)
         .child(
-            text("Flow")
+            text("Alerts & Flow")
                 .font(TextStyle::new(12.0, 600.0))
                 .color(text_secondary),
+        )
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(
+                    text("Notification sound")
+                        .font(type_::BODY)
+                        .color(text_primary),
+                )
+                .child(spacer())
+                .child(
+                    Switch::new(s.config.sound_enabled)
+                        .key("sound-enabled")
+                        .label("Notification sound")
+                        .hide_label()
+                        .track_on_color(accent)
+                        .on_toggle(|s: &mut PomodoroState| {
+                            s.config.sound_enabled = !s.config.sound_enabled;
+                            s.persist_settings();
+                        })
+                        .build(k),
+                ),
         )
         .child(
             row()
@@ -350,6 +378,7 @@ fn build_settings_view(
                         .track_on_color(accent)
                         .on_toggle(|s: &mut PomodoroState| {
                             s.config.auto_start_breaks = !s.config.auto_start_breaks;
+                            s.persist_settings();
                         })
                         .build(k),
                 ),
@@ -372,6 +401,7 @@ fn build_settings_view(
                         .track_on_color(accent)
                         .on_toggle(|s: &mut PomodoroState| {
                             s.config.auto_start_focus = !s.config.auto_start_focus;
+                            s.persist_settings();
                         })
                         .build(k),
                 ),
@@ -401,6 +431,7 @@ fn build_settings_view(
                         _ => ColorScheme::System,
                     };
                     s.appearance = scheme;
+                    s.persist_settings();
                     tx.set_color_scheme(scheme);
                     tx.color_motion(motion::CALM);
                 })
@@ -466,7 +497,7 @@ mod tests {
         let mut rt = Runtime::new(
             PomodoroState::default(),
             view,
-            (420.0, 560.0),
+            (420.0, 580.0),
             Env { system_dark: true, scale: 2.0 },
         );
         rt.frame(0.0);
@@ -492,7 +523,7 @@ mod tests {
         let mut rt = Runtime::new(
             PomodoroState::default(),
             view,
-            (420.0, 560.0),
+            (420.0, 580.0),
             Env { system_dark: false, scale: 1.0 },
         );
         rt.frame(0.0);

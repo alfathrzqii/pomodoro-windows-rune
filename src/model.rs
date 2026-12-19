@@ -2,6 +2,8 @@ use std::time::Instant;
 
 use rune::ColorScheme;
 
+use crate::storage::{self, SavedSettings};
+
 /// Active timer phase in the Pomodoro cycle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Phase {
@@ -12,8 +14,6 @@ pub enum Phase {
 }
 
 impl Phase {
-    pub const ALL: [Phase; 3] = [Phase::Focus, Phase::ShortBreak, Phase::LongBreak];
-
     pub fn index(self) -> usize {
         match self {
             Phase::Focus => 0,
@@ -60,6 +60,23 @@ impl Phase {
             }
         }
     }
+
+    pub fn completion_notification(self) -> (&'static str, &'static str) {
+        match self {
+            Phase::ShortBreak => (
+                "Focus session complete",
+                "Nice work. Take a short break to reset.",
+            ),
+            Phase::LongBreak => (
+                "Pomodoro cycle complete",
+                "You finished a full cycle. Enjoy a long break.",
+            ),
+            Phase::Focus => (
+                "Break is over",
+                "Ready to jump into your next focus session.",
+            ),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -70,6 +87,7 @@ pub struct PomodoroConfig {
     pub long_break_interval: u32,
     pub auto_start_breaks: bool,
     pub auto_start_focus: bool,
+    pub sound_enabled: bool,
 }
 
 impl Default for PomodoroConfig {
@@ -81,6 +99,7 @@ impl Default for PomodoroConfig {
             long_break_interval: 4,
             auto_start_breaks: false,
             auto_start_focus: false,
+            sound_enabled: true,
         }
     }
 }
@@ -94,6 +113,12 @@ impl PomodoroConfig {
         };
         mins.max(1) * 60
     }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TickResult {
+    pub changed: bool,
+    pub completed_next_phase: Option<Phase>,
 }
 
 pub struct PomodoroState {
@@ -112,25 +137,39 @@ pub struct PomodoroState {
 
 impl Default for PomodoroState {
     fn default() -> Self {
-        let config = PomodoroConfig::default();
+        Self::from_saved(SavedSettings::default())
+    }
+}
+
+impl PomodoroState {
+    pub fn from_saved(saved: SavedSettings) -> Self {
         let phase = Phase::Focus;
         Self {
             phase,
-            remaining_secs: config.duration_secs(phase),
-            config,
+            remaining_secs: saved.config.duration_secs(phase),
+            config: saved.config,
             running: false,
             completed_focus_sessions: 0,
             total_focus_secs: 0,
             just_completed_phase: false,
             settings_open: false,
-            appearance: ColorScheme::System,
+            appearance: saved.appearance,
             last_tick: None,
             accum_ms: 0,
         }
     }
-}
 
-impl PomodoroState {
+    pub fn load() -> Self {
+        Self::from_saved(storage::load())
+    }
+
+    pub fn persist_settings(&self) {
+        storage::save(SavedSettings {
+            config: self.config,
+            appearance: self.appearance,
+        });
+    }
+
     pub fn total_secs_for_current_phase(&self) -> u32 {
         self.config.duration_secs(self.phase)
     }
@@ -140,6 +179,10 @@ impl PomodoroState {
         let total = self.total_secs_for_current_phase().max(1);
         let elapsed = total.saturating_sub(self.remaining_secs);
         (elapsed as f32 / total as f32).clamp(0.0, 1.0)
+    }
+
+    pub fn is_mid_session_paused(&self) -> bool {
+        !self.running && self.remaining_secs < self.total_secs_for_current_phase()
     }
 
     pub fn formatted_time(&self) -> String {
@@ -182,24 +225,23 @@ impl PomodoroState {
         self.advance_phase(false);
     }
 
-    /// Wall-clock tick called from the background worker. Returns `true` only when visible
-    /// state changes so Rune stays at zero work while idle.
-    pub fn tick_now(&mut self) -> bool {
+    /// Wall-clock tick called from the background worker.
+    pub fn tick_now(&mut self) -> TickResult {
         if !self.running {
-            return false;
+            return TickResult::default();
         }
         let now = Instant::now();
         let prev = match self.last_tick {
             Some(t) => t,
             None => {
                 self.last_tick = Some(now);
-                return false;
+                return TickResult::default();
             }
         };
         self.last_tick = Some(now);
         self.accum_ms += now.duration_since(prev).as_millis();
         if self.accum_ms < 1000 {
-            return false;
+            return TickResult::default();
         }
         let elapsed_secs = (self.accum_ms / 1000) as u32;
         self.accum_ms %= 1000;
@@ -207,9 +249,9 @@ impl PomodoroState {
     }
 
     /// Deterministic countdown step for both wall-clock ticking and unit tests.
-    pub fn advance_by_secs(&mut self, secs: u32) -> bool {
+    pub fn advance_by_secs(&mut self, secs: u32) -> TickResult {
         if !self.running || secs == 0 {
-            return false;
+            return TickResult::default();
         }
         if self.phase == Phase::Focus {
             let counted = secs.min(self.remaining_secs);
@@ -218,10 +260,16 @@ impl PomodoroState {
         if secs >= self.remaining_secs {
             self.remaining_secs = 0;
             self.advance_phase(true);
-            return true;
+            return TickResult {
+                changed: true,
+                completed_next_phase: Some(self.phase),
+            };
         }
         self.remaining_secs -= secs;
-        true
+        TickResult {
+            changed: true,
+            completed_next_phase: None,
+        }
     }
 
     fn advance_phase(&mut self, completed_naturally: bool) {
@@ -261,6 +309,7 @@ impl PomodoroState {
         if self.phase == Phase::Focus && !self.running {
             self.remaining_secs = self.config.duration_secs(Phase::Focus);
         }
+        self.persist_settings();
     }
 
     pub fn adjust_short_break_mins(&mut self, delta: i32) {
@@ -269,6 +318,7 @@ impl PomodoroState {
         if self.phase == Phase::ShortBreak && !self.running {
             self.remaining_secs = self.config.duration_secs(Phase::ShortBreak);
         }
+        self.persist_settings();
     }
 
     pub fn adjust_long_break_mins(&mut self, delta: i32) {
@@ -277,11 +327,13 @@ impl PomodoroState {
         if self.phase == Phase::LongBreak && !self.running {
             self.remaining_secs = self.config.duration_secs(Phase::LongBreak);
         }
+        self.persist_settings();
     }
 
     pub fn adjust_long_break_interval(&mut self, delta: i32) {
         let next = (self.config.long_break_interval as i32 + delta).clamp(2, 8) as u32;
         self.config.long_break_interval = next;
+        self.persist_settings();
     }
 }
 
@@ -296,6 +348,7 @@ mod tests {
         assert_eq!(s.formatted_time(), "25:00");
         assert!(!s.running);
         assert_eq!(s.progress(), 0.0);
+        assert!(s.config.sound_enabled);
     }
 
     #[test]
@@ -307,7 +360,9 @@ mod tests {
 
         // Session 1 -> Short Break
         s.toggle();
-        assert!(s.advance_by_secs(60));
+        let tick = s.advance_by_secs(60);
+        assert!(tick.changed);
+        assert_eq!(tick.completed_next_phase, Some(Phase::ShortBreak));
         assert_eq!(s.completed_focus_sessions, 1);
         assert_eq!(s.phase, Phase::ShortBreak);
         assert!(s.just_completed_phase);
@@ -316,7 +371,8 @@ mod tests {
         // Switch back to Focus -> Session 2 -> Long Break
         s.set_phase(Phase::Focus);
         s.toggle();
-        assert!(s.advance_by_secs(60));
+        let tick2 = s.advance_by_secs(60);
+        assert_eq!(tick2.completed_next_phase, Some(Phase::LongBreak));
         assert_eq!(s.completed_focus_sessions, 2);
         assert_eq!(s.phase, Phase::LongBreak);
         assert_eq!(s.total_focus_secs, 120);
@@ -329,7 +385,8 @@ mod tests {
         s.config.auto_start_breaks = true;
         s.reset();
         s.toggle();
-        assert!(s.advance_by_secs(60));
+        let tick = s.advance_by_secs(60);
+        assert_eq!(tick.completed_next_phase, Some(Phase::ShortBreak));
         assert_eq!(s.phase, Phase::ShortBreak);
         assert!(s.running);
     }
