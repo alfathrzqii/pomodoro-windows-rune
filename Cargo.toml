@@ -2,6 +2,9 @@
 name = "pomodoro-windows-rune"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/alfathrzqii/pomodoro-windows-rune"
 description = "Native GPU-rendered Pomodoro desktop timer for Windows built with Rune"
 
 [dependencies]
