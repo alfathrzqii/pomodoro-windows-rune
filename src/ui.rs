@@ -146,7 +146,6 @@ fn build_compact_view(
         .height(5.0)
         .color(accent)
         .track_color(track_bg)
-        .label("Pomodorune progress")
         .build(k);
 
     col()
