@@ -1,4 +1,4 @@
-name: Release Windows Pomodoro
+name: Release Pomodorune (Windows)
 
 on:
   push:
@@ -6,10 +6,13 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 jobs:
   release-windows:
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -28,12 +31,27 @@ jobs:
       - name: Build Windows release binary
         run: cargo build --release
 
-      - name: Package Windows release files
+      - name: Package Windows release files & SHA-256 checksums
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item target\release\pomodoro-windows-rune.exe dist\pomodoro-windows-rune.exe
-          Compress-Archive -Path dist\pomodoro-windows-rune.exe -DestinationPath dist\pomodoro-windows-rune-x86_64.zip -Force
+          Copy-Item target\release\pomodorune.exe dist\pomodorune.exe
+          Compress-Archive -Path dist\pomodorune.exe -DestinationPath dist\pomodorune-x86_64.zip -Force
+          $exeHash = (Get-FileHash dist\pomodorune.exe -Algorithm SHA256).Hash.ToLower()
+          $zipHash = (Get-FileHash dist\pomodorune-x86_64.zip -Algorithm SHA256).Hash.ToLower()
+          @(
+            "$exeHash  pomodorune.exe"
+            "$zipHash  pomodorune-x86_64.zip"
+          ) | Set-Content -Path dist\SHA256SUMS.txt -Encoding ascii
+          Get-Content dist\SHA256SUMS.txt
+
+      - name: Attest build provenance (public repositories)
+        if: ${{ github.event.repository.private == false }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            dist/pomodorune.exe
+            dist/pomodorune-x86_64.zip
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -41,5 +59,6 @@ jobs:
           prerelease: ${{ contains(github.ref_name, '-') }}
           generate_release_notes: true
           files: |
-            dist/pomodoro-windows-rune.exe
-            dist/pomodoro-windows-rune-x86_64.zip
+            dist/pomodorune.exe
+            dist/pomodorune-x86_64.zip
+            dist/SHA256SUMS.txt

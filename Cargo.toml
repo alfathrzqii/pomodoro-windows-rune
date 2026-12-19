@@ -1,11 +1,11 @@
 [package]
-name = "pomodoro-windows-rune"
+name = "pomodorune"
 version = "1.0.0"
 edition = "2024"
 license = "MIT"
 readme = "README.md"
-repository = "https://github.com/alfathrzqii/pomodoro-windows-rune"
-description = "Native GPU-rendered Pomodoro desktop timer for Windows built with Rune"
+repository = "https://github.com/alfathrzqii/pomodorune"
+description = "Pomodorune — Native GPU-rendered Pomodoro desktop timer for Windows built with Rune"
 
 [features]
 snapshot = ["rune/devtools", "rune/png"]

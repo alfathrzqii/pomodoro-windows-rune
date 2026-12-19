@@ -63,7 +63,7 @@ fn build_header(
     let title = col()
         .gap(2.0)
         .child(
-            text("Pomodoro")
+            text("Pomodorune")
                 .font(TextStyle::new(16.0, 620.0))
                 .color(text_primary),
         )

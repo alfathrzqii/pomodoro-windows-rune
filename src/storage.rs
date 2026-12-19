@@ -26,7 +26,7 @@ fn config_path() -> Option<PathBuf> {
     {
         return Some(
             PathBuf::from(appdata)
-                .join("pomodoro-windows-rune")
+                .join("pomodorune")
                 .join("settings.conf"),
         );
     }
@@ -36,7 +36,7 @@ fn config_path() -> Option<PathBuf> {
         return Some(
             PathBuf::from(home)
                 .join(".config")
-                .join("pomodoro-windows-rune")
+                .join("pomodorune")
                 .join("settings.conf"),
         );
     }

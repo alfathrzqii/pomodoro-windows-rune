@@ -37,7 +37,7 @@ jobs:
       - name: Render headless UI screenshots (2x)
         run: |
           mkdir -p docs
-          BIN="./target/debug/pomodoro-windows-rune"
+          BIN="./target/debug/pomodorune"
           timeout 60 "$BIN" --snap docs/preview-dark.png --scene running --settle --scale 2
           timeout 60 "$BIN" --snap docs/preview-light.png --scene light --settle --scale 2
           timeout 60 "$BIN" --snap docs/preview-settings.png --scene settings --settle --scale 2
@@ -46,7 +46,7 @@ jobs:
       - name: Upload screenshot artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: pomodoro-screenshots
+          name: pomodorune-screenshots
           path: docs/preview-*.png
           retention-days: 14
 

@@ -3,10 +3,10 @@ fn main() {
     {
         let mut res = winresource::WindowsResource::new();
         res.set_icon("assets/icon.ico");
-        res.set("ProductName", "Pomodoro");
+        res.set("ProductName", "Pomodorune");
         res.set(
             "FileDescription",
-            "Native GPU-rendered Pomodoro timer for Windows",
+            "Pomodorune — Native GPU-rendered Pomodoro timer for Windows",
         );
         if let Err(err) = res.compile() {
             println!("cargo:warning=Failed to embed Windows icon resource: {err}");

@@ -13,7 +13,7 @@ use rune::{App, AppSpec, ColorScheme, Key, KeyEvent, Taskbar, TaskbarProgress, T
 use model::{Phase, PomodoroState};
 use ui::view;
 
-const APP_ID: &str = "dev.alfathrzqii.pomodoro";
+const APP_ID: &str = "dev.alfathrzqii.pomodorune";
 
 fn handle_key_state(s: &mut PomodoroState, ev: &KeyEvent) -> bool {
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
@@ -92,7 +92,7 @@ fn notify_phase_completed(next_phase: Phase, sound_enabled: bool) {
 
 fn main() {
     rune::set_app_id(APP_ID);
-    let _ = rune_notify::register(&rune_notify::Identity::new(APP_ID, "Pomodoro"));
+    let _ = rune_notify::register(&rune_notify::Identity::new(APP_ID, "Pomodorune"));
 
     let initial = PomodoroState::load();
     let initial_scheme = initial.appearance;
@@ -125,7 +125,7 @@ fn main() {
                 s.total_focus_secs = 50 * 60;
             }),
         ],
-        ..AppSpec::new("Pomodoro", (420.0, 580.0), PomodoroState::default, view)
+        ..AppSpec::new("Pomodorune", (420.0, 580.0), PomodoroState::default, view)
     };
 
     let app = App::new(spec)
