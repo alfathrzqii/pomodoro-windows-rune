@@ -2,5 +2,6 @@
 **/*.rs.bk
 *.pdb
 *.png
+!docs/*.png
 *.json
 !.github/**
