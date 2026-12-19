@@ -1,0 +1,336 @@
+use std::time::Instant;
+
+use rune::ColorScheme;
+
+/// Active timer phase in the Pomodoro cycle.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Focus,
+    ShortBreak,
+    LongBreak,
+}
+
+impl Phase {
+    pub const ALL: [Phase; 3] = [Phase::Focus, Phase::ShortBreak, Phase::LongBreak];
+
+    pub fn index(self) -> usize {
+        match self {
+            Phase::Focus => 0,
+            Phase::ShortBreak => 1,
+            Phase::LongBreak => 2,
+        }
+    }
+
+    pub fn from_index(idx: usize) -> Self {
+        match idx {
+            1 => Phase::ShortBreak,
+            2 => Phase::LongBreak,
+            _ => Phase::Focus,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Phase::Focus => "Focus",
+            Phase::ShortBreak => "Short Break",
+            Phase::LongBreak => "Long Break",
+        }
+    }
+
+    pub fn subtitle(self, running: bool, completed_phase: bool) -> &'static str {
+        if completed_phase {
+            return match self {
+                Phase::Focus => "Break complete — ready to focus",
+                Phase::ShortBreak => "Focus complete — take a short break",
+                Phase::LongBreak => "Cycle complete — enjoy a long break",
+            };
+        }
+        if running {
+            match self {
+                Phase::Focus => "Stay in flow",
+                Phase::ShortBreak => "Step away and recharge",
+                Phase::LongBreak => "Deep rest before the next cycle",
+            }
+        } else {
+            match self {
+                Phase::Focus => "Ready to focus",
+                Phase::ShortBreak => "Short break paused",
+                Phase::LongBreak => "Long break paused",
+            }
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PomodoroConfig {
+    pub focus_mins: u32,
+    pub short_break_mins: u32,
+    pub long_break_mins: u32,
+    pub long_break_interval: u32,
+    pub auto_start_breaks: bool,
+    pub auto_start_focus: bool,
+}
+
+impl Default for PomodoroConfig {
+    fn default() -> Self {
+        Self {
+            focus_mins: 25,
+            short_break_mins: 5,
+            long_break_mins: 15,
+            long_break_interval: 4,
+            auto_start_breaks: false,
+            auto_start_focus: false,
+        }
+    }
+}
+
+impl PomodoroConfig {
+    pub fn duration_secs(self, phase: Phase) -> u32 {
+        let mins = match phase {
+            Phase::Focus => self.focus_mins,
+            Phase::ShortBreak => self.short_break_mins,
+            Phase::LongBreak => self.long_break_mins,
+        };
+        mins.max(1) * 60
+    }
+}
+
+pub struct PomodoroState {
+    pub phase: Phase,
+    pub config: PomodoroConfig,
+    pub remaining_secs: u32,
+    pub running: bool,
+    pub completed_focus_sessions: u32,
+    pub total_focus_secs: u32,
+    pub just_completed_phase: bool,
+    pub settings_open: bool,
+    pub appearance: ColorScheme,
+    last_tick: Option<Instant>,
+    accum_ms: u128,
+}
+
+impl Default for PomodoroState {
+    fn default() -> Self {
+        let config = PomodoroConfig::default();
+        let phase = Phase::Focus;
+        Self {
+            phase,
+            remaining_secs: config.duration_secs(phase),
+            config,
+            running: false,
+            completed_focus_sessions: 0,
+            total_focus_secs: 0,
+            just_completed_phase: false,
+            settings_open: false,
+            appearance: ColorScheme::System,
+            last_tick: None,
+            accum_ms: 0,
+        }
+    }
+}
+
+impl PomodoroState {
+    pub fn total_secs_for_current_phase(&self) -> u32 {
+        self.config.duration_secs(self.phase)
+    }
+
+    /// Returns elapsed fraction in `0.0..=1.0` for the progress ring.
+    pub fn progress(&self) -> f32 {
+        let total = self.total_secs_for_current_phase().max(1);
+        let elapsed = total.saturating_sub(self.remaining_secs);
+        (elapsed as f32 / total as f32).clamp(0.0, 1.0)
+    }
+
+    pub fn formatted_time(&self) -> String {
+        let mins = self.remaining_secs / 60;
+        let secs = self.remaining_secs % 60;
+        format!("{mins:02}:{secs:02}")
+    }
+
+    pub fn cycle_progress(&self) -> (u32, u32) {
+        let interval = self.config.long_break_interval.max(1);
+        let in_cycle = self.completed_focus_sessions % interval;
+        (in_cycle, interval)
+    }
+
+    pub fn toggle(&mut self) {
+        self.just_completed_phase = false;
+        self.running = !self.running;
+        if self.running {
+            self.last_tick = Some(Instant::now());
+        } else {
+            self.last_tick = None;
+            self.accum_ms = 0;
+        }
+    }
+
+    pub fn reset(&mut self) {
+        self.running = false;
+        self.just_completed_phase = false;
+        self.last_tick = None;
+        self.accum_ms = 0;
+        self.remaining_secs = self.config.duration_secs(self.phase);
+    }
+
+    pub fn set_phase(&mut self, phase: Phase) {
+        self.phase = phase;
+        self.reset();
+    }
+
+    pub fn skip(&mut self) {
+        self.advance_phase(false);
+    }
+
+    /// Wall-clock tick called from the background worker. Returns `true` only when visible
+    /// state changes so Rune stays at zero work while idle.
+    pub fn tick_now(&mut self) -> bool {
+        if !self.running {
+            return false;
+        }
+        let now = Instant::now();
+        let prev = match self.last_tick {
+            Some(t) => t,
+            None => {
+                self.last_tick = Some(now);
+                return false;
+            }
+        };
+        self.last_tick = Some(now);
+        self.accum_ms += now.duration_since(prev).as_millis();
+        if self.accum_ms < 1000 {
+            return false;
+        }
+        let elapsed_secs = (self.accum_ms / 1000) as u32;
+        self.accum_ms %= 1000;
+        self.advance_by_secs(elapsed_secs)
+    }
+
+    /// Deterministic countdown step for both wall-clock ticking and unit tests.
+    pub fn advance_by_secs(&mut self, secs: u32) -> bool {
+        if !self.running || secs == 0 {
+            return false;
+        }
+        if self.phase == Phase::Focus {
+            let counted = secs.min(self.remaining_secs);
+            self.total_focus_secs = self.total_focus_secs.saturating_add(counted);
+        }
+        if secs >= self.remaining_secs {
+            self.remaining_secs = 0;
+            self.advance_phase(true);
+            return true;
+        }
+        self.remaining_secs -= secs;
+        true
+    }
+
+    fn advance_phase(&mut self, completed_naturally: bool) {
+        let next_phase = match self.phase {
+            Phase::Focus => {
+                if completed_naturally {
+                    self.completed_focus_sessions = self.completed_focus_sessions.saturating_add(1);
+                }
+                let interval = self.config.long_break_interval.max(1);
+                if completed_naturally && self.completed_focus_sessions % interval == 0 {
+                    Phase::LongBreak
+                } else {
+                    Phase::ShortBreak
+                }
+            }
+            Phase::ShortBreak | Phase::LongBreak => Phase::Focus,
+        };
+
+        self.phase = next_phase;
+        self.remaining_secs = self.config.duration_secs(next_phase);
+        self.accum_ms = 0;
+        self.just_completed_phase = completed_naturally;
+
+        let should_auto_start = completed_naturally
+            && match next_phase {
+                Phase::Focus => self.config.auto_start_focus,
+                Phase::ShortBreak | Phase::LongBreak => self.config.auto_start_breaks,
+            };
+
+        self.running = should_auto_start;
+        self.last_tick = if should_auto_start { Some(Instant::now()) } else { None };
+    }
+
+    pub fn adjust_focus_mins(&mut self, delta: i32) {
+        let next = (self.config.focus_mins as i32 + delta).clamp(5, 90) as u32;
+        self.config.focus_mins = next;
+        if self.phase == Phase::Focus && !self.running {
+            self.remaining_secs = self.config.duration_secs(Phase::Focus);
+        }
+    }
+
+    pub fn adjust_short_break_mins(&mut self, delta: i32) {
+        let next = (self.config.short_break_mins as i32 + delta).clamp(1, 30) as u32;
+        self.config.short_break_mins = next;
+        if self.phase == Phase::ShortBreak && !self.running {
+            self.remaining_secs = self.config.duration_secs(Phase::ShortBreak);
+        }
+    }
+
+    pub fn adjust_long_break_mins(&mut self, delta: i32) {
+        let next = (self.config.long_break_mins as i32 + delta).clamp(5, 60) as u32;
+        self.config.long_break_mins = next;
+        if self.phase == Phase::LongBreak && !self.running {
+            self.remaining_secs = self.config.duration_secs(Phase::LongBreak);
+        }
+    }
+
+    pub fn adjust_long_break_interval(&mut self, delta: i32) {
+        let next = (self.config.long_break_interval as i32 + delta).clamp(2, 8) as u32;
+        self.config.long_break_interval = next;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_starts_at_25_minute_focus() {
+        let s = PomodoroState::default();
+        assert_eq!(s.phase, Phase::Focus);
+        assert_eq!(s.formatted_time(), "25:00");
+        assert!(!s.running);
+        assert_eq!(s.progress(), 0.0);
+    }
+
+    #[test]
+    fn focus_completion_transitions_to_short_and_long_break() {
+        let mut s = PomodoroState::default();
+        s.config.focus_mins = 1;
+        s.config.long_break_interval = 2;
+        s.reset();
+
+        // Session 1 -> Short Break
+        s.toggle();
+        assert!(s.advance_by_secs(60));
+        assert_eq!(s.completed_focus_sessions, 1);
+        assert_eq!(s.phase, Phase::ShortBreak);
+        assert!(s.just_completed_phase);
+        assert!(!s.running);
+
+        // Switch back to Focus -> Session 2 -> Long Break
+        s.set_phase(Phase::Focus);
+        s.toggle();
+        assert!(s.advance_by_secs(60));
+        assert_eq!(s.completed_focus_sessions, 2);
+        assert_eq!(s.phase, Phase::LongBreak);
+        assert_eq!(s.total_focus_secs, 120);
+    }
+
+    #[test]
+    fn auto_start_breaks_keeps_timer_running() {
+        let mut s = PomodoroState::default();
+        s.config.focus_mins = 1;
+        s.config.auto_start_breaks = true;
+        s.reset();
+        s.toggle();
+        assert!(s.advance_by_secs(60));
+        assert_eq!(s.phase, Phase::ShortBreak);
+        assert!(s.running);
+    }
+}
