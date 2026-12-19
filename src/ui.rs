@@ -109,6 +109,7 @@ fn build_timer_view(
 ) -> El {
     let phase_labels = ["Focus", "Short Break", "Long Break"];
     let mode_picker = SegmentedControl::new(&phase_labels, Some(s.phase.index()))
+        .width(None)
         .segment_key(0, "phase-focus")
         .segment_key(1, "phase-short")
         .segment_key(2, "phase-long")
