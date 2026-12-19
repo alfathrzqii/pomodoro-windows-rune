@@ -43,6 +43,10 @@ jobs:
             os: windows-latest
             target: x86_64-pc-windows-msvc
             run_tests: true
+          - label: windows-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            run_tests: true
           - label: linux-x86_64
             os: ubuntu-latest
             target: x86_64-unknown-linux-gnu
@@ -83,10 +87,10 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
-          Copy-Item "target\${{ matrix.target }}\release\pomodorune.exe" dist\pomodorune-windows-x86_64.exe
-          Compress-Archive -Path dist\pomodorune-windows-x86_64.exe -DestinationPath dist\pomodorune-windows-x86_64.zip -Force
-          $exeMB = [math]::Round((Get-Item dist\pomodorune-windows-x86_64.exe).Length / 1MB, 2)
-          $zipMB = [math]::Round((Get-Item dist\pomodorune-windows-x86_64.zip).Length / 1MB, 2)
+          Copy-Item "target\${{ matrix.target }}\release\pomodorune.exe" "dist\pomodorune-${{ matrix.label }}.exe"
+          Compress-Archive -Path "dist\pomodorune-${{ matrix.label }}.exe" -DestinationPath "dist\pomodorune-${{ matrix.label }}.zip" -Force
+          $exeMB = [math]::Round((Get-Item "dist\pomodorune-${{ matrix.label }}.exe").Length / 1MB, 2)
+          $zipMB = [math]::Round((Get-Item "dist\pomodorune-${{ matrix.label }}.zip").Length / 1MB, 2)
           Write-Host "BINARY_SIZE: exe=${exeMB}MB zip=${zipMB}MB"
 
       - name: Package Linux archive

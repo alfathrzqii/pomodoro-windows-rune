@@ -43,6 +43,7 @@ Open the [**Releases**](https://github.com/alfathrzqii/pomodorune/releases) page
 | Platform | Package | Notes |
 | --- | --- | --- |
 | **Windows (x64)** | `pomodorune-windows-x86_64.exe` / `.zip` | Portable executable—double-click to run (~14.4 MB `.exe` / ~7.6 MB `.zip`). |
+| **Windows (ARM64)** | `pomodorune-windows-arm64.exe` / `.zip` | Native ARM64 portable executable for Snapdragon / Windows on ARM devices. |
 | **macOS (Apple Silicon)** | `pomodorune-macos-arm64.zip` | Extract and move `Pomodorune.app` to `/Applications`. |
 | **macOS (Intel)** | `pomodorune-macos-x86_64.zip` | Extract and move `Pomodorune.app` to `/Applications`. |
 | **Linux (x64)** | `pomodorune-linux-x86_64.tar.gz` | Includes `pomodorune` binary, `pomodorune.desktop`, and `pomodorune.png`. |
