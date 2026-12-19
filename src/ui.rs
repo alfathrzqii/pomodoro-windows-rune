@@ -1,5 +1,5 @@
 use rune::tok::{self, motion, radius, space, type_};
-use rune::{Color, ColorScheme, Cx, El, Spring, TextStyle, Tx, col, el, hex, row, spacer, text};
+use rune::{Color, ColorScheme, Cx, El, Spring, TextStyle, Tx, col, el, row, spacer, text};
 use rune_kit::{
     Button, ButtonVariant, ControlSize, Kit, ProgressCircle, RollingText, SegmentedControl, Switch,
 };
@@ -12,12 +12,12 @@ const DIGITS_SPRING: Spring = Spring::new(0.28, 0.0);
 
 fn phase_accent(phase: Phase, dark: bool) -> Color {
     match (phase, dark) {
-        (Phase::Focus, false) => hex(0xC84B31),
-        (Phase::Focus, true) => hex(0xE0684E),
-        (Phase::ShortBreak, false) => hex(0x2E7D5B),
-        (Phase::ShortBreak, true) => hex(0x4BAE82),
-        (Phase::LongBreak, false) => hex(0x356899),
-        (Phase::LongBreak, true) => hex(0x5E97CE),
+        (Phase::Focus, false) => Color::srgb_u8(0xC8, 0x4B, 0x31),
+        (Phase::Focus, true) => Color::srgb_u8(0xE0, 0x68, 0x4E),
+        (Phase::ShortBreak, false) => Color::srgb_u8(0x2E, 0x7D, 0x5B),
+        (Phase::ShortBreak, true) => Color::srgb_u8(0x4B, 0xAE, 0x82),
+        (Phase::LongBreak, false) => Color::srgb_u8(0x35, 0x68, 0x99),
+        (Phase::LongBreak, true) => Color::srgb_u8(0x5E, 0x97, 0xCE),
     }
 }
 
