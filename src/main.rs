@@ -92,6 +92,8 @@ fn notify_phase_completed(next_phase: Phase, sound_enabled: bool) {
 
 fn main() {
     rune::set_app_id(APP_ID);
+    #[cfg(target_os = "windows")]
+    rune::set_app_icon_resource(1);
     let _ = rune_notify::register(&rune_notify::Identity::new(APP_ID, "Pomodorune"));
 
     let initial = PomodoroState::load();

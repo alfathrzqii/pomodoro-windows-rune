@@ -41,22 +41,22 @@ impl Phase {
     pub fn subtitle(self, running: bool, completed_phase: bool) -> &'static str {
         if completed_phase {
             return match self {
-                Phase::Focus => "Break complete — ready to focus",
-                Phase::ShortBreak => "Focus complete — take a short break",
-                Phase::LongBreak => "Cycle complete — enjoy a long break",
+                Phase::Focus => "Back to focus",
+                Phase::ShortBreak => "Time for a break",
+                Phase::LongBreak => "Cycle complete",
             };
         }
         if running {
             match self {
                 Phase::Focus => "Stay in flow",
-                Phase::ShortBreak => "Step away and recharge",
-                Phase::LongBreak => "Deep rest before the next cycle",
+                Phase::ShortBreak => "Take a breather",
+                Phase::LongBreak => "Recharge deeply",
             }
         } else {
             match self {
                 Phase::Focus => "Ready to focus",
-                Phase::ShortBreak => "Short break paused",
-                Phase::LongBreak => "Long break paused",
+                Phase::ShortBreak => "Short break",
+                Phase::LongBreak => "Long break",
             }
         }
     }
