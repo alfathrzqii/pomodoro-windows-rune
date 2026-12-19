@@ -1,7 +1,8 @@
 use rune::tok::{self, motion, radius, space, type_};
 use rune::{Color, ColorScheme, Cx, El, Spring, TextStyle, Tx, col, el, row, spacer, text};
 use rune_kit::{
-    Button, ButtonVariant, ControlSize, Kit, ProgressCircle, RollingText, SegmentedControl, Switch,
+    Button, ButtonVariant, ControlSize, Kit, Progress, ProgressCircle, RollingText,
+    SegmentedControl, Switch,
 };
 
 use crate::model::{Phase, PomodoroState};
@@ -34,6 +35,10 @@ pub fn view(s: &PomodoroState, cx: &mut Cx<PomodoroState>) -> El {
     k.c.bg_accent = accent;
     k.c.border_focus = accent;
 
+    if s.compact_mode {
+        return build_compact_view(s, &k, accent, t.bg, t.control_off, t.text, t.text_secondary);
+    }
+
     let header = build_header(s, &k, t.text, t.text_secondary);
 
     let body = if s.settings_open {
@@ -52,6 +57,111 @@ pub fn view(s: &PomodoroState, cx: &mut Cx<PomodoroState>) -> El {
         .fill(t.bg)
         .child(header)
         .child(body)
+}
+
+fn build_compact_view(
+    s: &PomodoroState,
+    k: &Kit,
+    accent: Color,
+    bg: Color,
+    track_bg: Color,
+    text_primary: Color,
+    text_secondary: Color,
+) -> El {
+    let phase_dot = el()
+        .key("compact-phase-dot")
+        .size(8.0, 8.0)
+        .radius(4.0)
+        .fill(accent);
+
+    let pin_btn = Button::new(if s.config.always_on_top { "Pinned" } else { "Pin" })
+        .variant(if s.config.always_on_top {
+            ButtonVariant::Contrast
+        } else {
+            ButtonVariant::Ghost
+        })
+        .control_size(ControlSize::Small)
+        .on_press(|s: &mut PomodoroState| s.toggle_always_on_top())
+        .build(k)
+        .key("compact-pin");
+
+    let expand_btn = Button::new("Full")
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Small)
+        .on_press(|s: &mut PomodoroState| s.toggle_compact_mode())
+        .build(k)
+        .key("compact-expand");
+
+    let top_bar = row()
+        .key("compact-header")
+        .w_full()
+        .center_y()
+        .gap(8.0)
+        .child(phase_dot)
+        .child(
+            text(s.phase.label())
+                .font(TextStyle::new(13.0, 600.0))
+                .color(text_secondary),
+        )
+        .child(spacer())
+        .child(pin_btn)
+        .child(expand_btn);
+
+    let time_font = TextStyle::new(34.0, 640.0)
+        .lh(38.0)
+        .mono()
+        .features("'tnum' 1");
+    let digits = RollingText::new("compact-digits", s.formatted_time())
+        .value(s.remaining_secs as f64)
+        .font(time_font)
+        .color(text_primary)
+        .spring(DIGITS_SPRING)
+        .build(k);
+
+    let primary_btn = Button::new(if s.running { "Pause" } else { "Start" })
+        .variant(ButtonVariant::Contrast)
+        .control_size(ControlSize::Regular)
+        .on_press(|s: &mut PomodoroState| s.toggle())
+        .build(k)
+        .key("compact-start-pause");
+
+    let skip_btn = Button::new("Skip")
+        .variant(ButtonVariant::Ghost)
+        .control_size(ControlSize::Regular)
+        .on_press(|s: &mut PomodoroState| s.skip())
+        .build(k)
+        .key("compact-skip");
+
+    let main_row = row()
+        .key("compact-main")
+        .w_full()
+        .center_y()
+        .gap(8.0)
+        .child(digits)
+        .child(spacer())
+        .child(primary_btn)
+        .child(skip_btn);
+
+    let bar = Progress::new(Some(s.progress()))
+        .height(5.0)
+        .color(accent)
+        .track_color(track_bg)
+        .label("Pomodorune progress")
+        .build(k);
+
+    col()
+        .key("root")
+        .role("window")
+        .w_full()
+        .h_full()
+        .padding(16.0)
+        .gap(12.0)
+        .fill(bg)
+        .child(top_bar)
+        .child(spacer())
+        .child(main_row)
+        .child(spacer())
+        .child(bar)
 }
 
 fn build_header(
@@ -89,13 +199,25 @@ fn build_header(
         .build(k)
         .key("settings-toggle");
 
-    row()
+    let mut header_row = row()
         .key("header")
         .w_full()
         .center_y()
+        .gap(6.0)
         .child(title)
-        .child(spacer())
-        .child(settings_btn)
+        .child(spacer());
+
+    if !s.settings_open {
+        let mini_btn = Button::new("Mini")
+            .variant(ButtonVariant::Ghost)
+            .control_size(ControlSize::Regular)
+            .on_press(|s: &mut PomodoroState| s.toggle_compact_mode())
+            .build(k)
+            .key("mini-toggle");
+        header_row = header_row.child(mini_btn);
+    }
+
+    header_row.child(settings_btn)
 }
 
 fn build_timer_view(
@@ -236,7 +358,7 @@ fn build_timer_view(
             text_secondary,
         ));
 
-    let shortcut_hint = text("Space Start/Pause  ·  R Reset  ·  S Skip  ·  1–3 Mode")
+    let shortcut_hint = text("Space Play  ·  R Reset  ·  S Skip  ·  M Mini  ·  T Pin")
         .font(TextStyle::new(11.0, 440.0))
         .color(text_secondary.alpha(0.75));
 
@@ -357,6 +479,28 @@ fn build_settings_view(
                         .on_toggle(|s: &mut PomodoroState| {
                             s.config.sound_enabled = !s.config.sound_enabled;
                             s.persist_settings();
+                        })
+                        .build(k),
+                ),
+        )
+        .child(
+            row()
+                .w_full()
+                .center_y()
+                .child(
+                    text("Always on top")
+                        .font(type_::BODY)
+                        .color(text_primary),
+                )
+                .child(spacer())
+                .child(
+                    Switch::new(s.config.always_on_top)
+                        .key("always-on-top")
+                        .label("Always on top")
+                        .hide_label()
+                        .track_on_color(accent)
+                        .on_toggle(|s: &mut PomodoroState| {
+                            s.toggle_always_on_top();
                         })
                         .build(k),
                 ),

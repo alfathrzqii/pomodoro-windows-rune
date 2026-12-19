@@ -2,7 +2,7 @@ use std::time::Instant;
 
 use rune::ColorScheme;
 
-use crate::storage::{self, SavedSettings};
+use crate::storage::{self, DailyStats, SavedSettings};
 
 /// Active timer phase in the Pomodoro cycle.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,6 +88,7 @@ pub struct PomodoroConfig {
     pub auto_start_breaks: bool,
     pub auto_start_focus: bool,
     pub sound_enabled: bool,
+    pub always_on_top: bool,
 }
 
 impl Default for PomodoroConfig {
@@ -100,6 +101,7 @@ impl Default for PomodoroConfig {
             auto_start_breaks: false,
             auto_start_focus: false,
             sound_enabled: true,
+            always_on_top: false,
         }
     }
 }
@@ -130,6 +132,7 @@ pub struct PomodoroState {
     pub total_focus_secs: u32,
     pub just_completed_phase: bool,
     pub settings_open: bool,
+    pub compact_mode: bool,
     pub appearance: ColorScheme,
     last_tick: Option<Instant>,
     accum_ms: u128,
@@ -143,16 +146,21 @@ impl Default for PomodoroState {
 
 impl PomodoroState {
     pub fn from_saved(saved: SavedSettings) -> Self {
+        Self::from_saved_with_stats(saved, DailyStats::default())
+    }
+
+    pub fn from_saved_with_stats(saved: SavedSettings, stats: DailyStats) -> Self {
         let phase = Phase::Focus;
         Self {
             phase,
             remaining_secs: saved.config.duration_secs(phase),
             config: saved.config,
             running: false,
-            completed_focus_sessions: 0,
-            total_focus_secs: 0,
+            completed_focus_sessions: stats.completed_focus_sessions,
+            total_focus_secs: stats.total_focus_secs,
             just_completed_phase: false,
             settings_open: false,
+            compact_mode: false,
             appearance: saved.appearance,
             last_tick: None,
             accum_ms: 0,
@@ -160,7 +168,7 @@ impl PomodoroState {
     }
 
     pub fn load() -> Self {
-        Self::from_saved(storage::load())
+        Self::from_saved_with_stats(storage::load(), storage::load_today_stats())
     }
 
     pub fn persist_settings(&self) {
@@ -168,6 +176,22 @@ impl PomodoroState {
             config: self.config,
             appearance: self.appearance,
         });
+    }
+
+    pub fn persist_stats(&self) {
+        storage::save_today_stats(self.completed_focus_sessions, self.total_focus_secs);
+    }
+
+    pub fn toggle_always_on_top(&mut self) {
+        self.config.always_on_top = !self.config.always_on_top;
+        self.persist_settings();
+    }
+
+    pub fn toggle_compact_mode(&mut self) {
+        self.compact_mode = !self.compact_mode;
+        if self.compact_mode {
+            self.settings_open = false;
+        }
     }
 
     pub fn total_secs_for_current_phase(&self) -> u32 {

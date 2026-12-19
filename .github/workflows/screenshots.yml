@@ -41,6 +41,7 @@ jobs:
           timeout 60 "$BIN" --snap docs/preview-dark.png --scene running --settle --scale 2
           timeout 60 "$BIN" --snap docs/preview-light.png --scene light --settle --scale 2
           timeout 60 "$BIN" --snap docs/preview-settings.png --scene settings --settle --scale 2
+          timeout 60 "$BIN" --snap docs/preview-mini.png --scene mini --size 300x168 --settle --scale 2
           ls -lh docs/preview-*.png
 
       - name: Upload screenshot artifacts
@@ -55,7 +56,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add docs/preview-dark.png docs/preview-light.png docs/preview-settings.png
+          git add docs/preview-dark.png docs/preview-light.png docs/preview-settings.png docs/preview-mini.png
           if git diff --cached --quiet; then
             echo "No screenshot changes to commit."
           else

@@ -14,6 +14,8 @@ use model::{Phase, PomodoroState};
 use ui::view;
 
 const APP_ID: &str = "dev.alfathrzqii.pomodorune";
+const FULL_SIZE: (f32, f32) = (420.0, 580.0);
+const COMPACT_SIZE: (f32, f32) = (300.0, 168.0);
 
 fn handle_key_state(s: &mut PomodoroState, ev: &KeyEvent) -> bool {
     if ev.mods.cmd || ev.mods.ctrl || ev.mods.alt || ev.mods.logo {
@@ -22,6 +24,10 @@ fn handle_key_state(s: &mut PomodoroState, ev: &KeyEvent) -> bool {
     match &ev.key {
         Key::Escape if s.settings_open => {
             s.settings_open = false;
+            true
+        }
+        Key::Escape if s.compact_mode => {
+            s.compact_mode = false;
             true
         }
         Key::Text(ch) => match ch.as_str() {
@@ -49,8 +55,19 @@ fn handle_key_state(s: &mut PomodoroState, ev: &KeyEvent) -> bool {
                 s.set_phase(Phase::LongBreak);
                 true
             }
+            "t" | "T" if !s.settings_open => {
+                s.toggle_always_on_top();
+                true
+            }
+            "m" | "M" if !s.settings_open => {
+                s.toggle_compact_mode();
+                true
+            }
             "," => {
                 s.settings_open = !s.settings_open;
+                if s.settings_open {
+                    s.compact_mode = false;
+                }
                 true
             }
             _ => false,
@@ -126,8 +143,17 @@ fn main() {
                 s.completed_focus_sessions = 2;
                 s.total_focus_secs = 50 * 60;
             }),
+            ("mini", |s| {
+                s.appearance = ColorScheme::Dark;
+                s.compact_mode = true;
+                s.config.always_on_top = true;
+                s.running = true;
+                s.remaining_secs = 18 * 60 + 42;
+                s.completed_focus_sessions = 2;
+                s.total_focus_secs = 50 * 60;
+            }),
         ],
-        ..AppSpec::new("Pomodorune", (420.0, 580.0), PomodoroState::default, view)
+        ..AppSpec::new("Pomodorune", FULL_SIZE, PomodoroState::default, view)
     };
 
     let app = App::new(spec)
@@ -136,14 +162,19 @@ fn main() {
     let handle = app.handle();
 
     app.on_ready(move |win| {
+        win.set_size_limits(Some((280.0, 156.0)), None);
         let ticker_handle = handle.clone();
         let ticker_win = win.clone();
         let last_tb: Arc<Mutex<Option<(bool, bool, u32)>>> = Arc::new(Mutex::new(None));
+        let last_pin: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(None));
+        let last_compact: Arc<Mutex<Option<bool>>> = Arc::new(Mutex::new(None));
         rune::task::spawn("pomodoro-ticker", move || {
             loop {
                 std::thread::sleep(Duration::from_millis(200));
                 let win_ref = ticker_win.clone();
                 let tb_cache = Arc::clone(&last_tb);
+                let pin_cache = Arc::clone(&last_pin);
+                let compact_cache = Arc::clone(&last_compact);
                 ticker_handle.update_if(move |s, _| {
                     let tb_key = (
                         s.running,
@@ -155,9 +186,26 @@ fn main() {
                         *guard = Some(tb_key);
                         sync_taskbar(&win_ref, s);
                     }
+
+                    let mut pin_guard = pin_cache.lock().unwrap_or_else(|e| e.into_inner());
+                    if *pin_guard != Some(s.config.always_on_top) {
+                        *pin_guard = Some(s.config.always_on_top);
+                        win_ref.set_always_on_top(s.config.always_on_top);
+                    }
+
+                    let mut compact_guard = compact_cache.lock().unwrap_or_else(|e| e.into_inner());
+                    if *compact_guard != Some(s.compact_mode) {
+                        let first = compact_guard.is_none();
+                        *compact_guard = Some(s.compact_mode);
+                        if !first || s.compact_mode {
+                            win_ref.resize(if s.compact_mode { COMPACT_SIZE } else { FULL_SIZE });
+                        }
+                    }
+
                     let tick = s.tick_now();
                     if let Some(next_phase) = tick.completed_next_phase {
                         let sound = s.config.sound_enabled;
+                        s.persist_stats();
                         *guard = Some((
                             s.running,
                             s.is_mid_session_paused(),
@@ -197,6 +245,18 @@ mod tests {
         ));
         assert_eq!(s.phase, Phase::ShortBreak);
         assert!(!s.running);
+
+        assert!(handle_key_state(
+            &mut s,
+            &KeyEvent { key: Key::Text("m".into()), mods: Mods::NONE },
+        ));
+        assert!(s.compact_mode);
+
+        assert!(handle_key_state(
+            &mut s,
+            &KeyEvent { key: Key::Escape, mods: Mods::NONE },
+        ));
+        assert!(!s.compact_mode);
 
         assert!(handle_key_state(
             &mut s,

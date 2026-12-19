@@ -17,13 +17,15 @@ A cross-platform, native GPU-rendered desktop Pomodoro timer for **Windows, macO
 - **Cross-Platform Native GPU Rendering:** Runs natively on Windows (Direct3D 12), macOS (Metal), and Linux (Vulkan / Wayland / X11) with automatic software fallback—zero Electron or WebView overhead.
 - **Three Pomodoro Phases:** Switch seamlessly between **Focus** (25 min), **Short Break** (5 min), and **Long Break** (15 min) with calm phase-specific color accents and automatic 4-session cycle tracking.
 - **Smooth Native Motion:** Circular progress ring (`ProgressCircle`) paired with tabular rolling odometer digits (`RollingText`) driven by Rune's analytic springs.
+- **Always-on-Top & Compact Mini Mode:** Pin Pomodorune above your browser or IDE (`T`), or collapse into a sleek floating `300×168` mini timer (`M`) with live progress bar and quick controls.
+- **Daily Focus Stats Persistence:** Automatically remembers today's completed focus sessions and total focus time in `stats.conf` and resets cleanly at the start of each new day.
 - **Zero-Drift, Zero-Idle-Work Timer:** Uses a monotonic `std::time::Instant` background worker that only wakes the UI when the displayed second changes—zero redraws while paused or idle.
 - **Native Desktop Alerts & Taskbar/Dock Integration:** Native OS notifications (`rune-notify`) with a sound toggle, live Windows taskbar progress & session badge, macOS Dock badge, and window flash on phase completion.
-- **Persistent Settings:** Automatically saves durations, long-break interval, auto-start toggles, notification sound, and **System / Light / Dark** appearance to your OS config directory:
-  - Windows: `%APPDATA%\pomodorune\settings.conf`
-  - macOS: `~/Library/Application Support/pomodorune/settings.conf`
-  - Linux: `$XDG_CONFIG_HOME/pomodorune/settings.conf` (or `~/.config/pomodorune/settings.conf`)
-- **Keyboard-First Control:** Full single-key shortcuts for starting, resetting, skipping, switching modes, and opening preferences.
+- **Persistent Settings:** Automatically saves durations, long-break interval, auto-start toggles, notification sound, always-on-top, and **System / Light / Dark** appearance to your OS config directory:
+  - Windows: `%APPDATA%\pomodorune\`
+  - macOS: `~/Library/Application Support/pomodorune/`
+  - Linux: `$XDG_CONFIG_HOME/pomodorune/` (or `~/.config/pomodorune/`)
+- **Keyboard-First Control:** Full single-key shortcuts for starting, resetting, skipping, switching modes, pinning, mini mode, and opening preferences.
 
 ## Keyboard Shortcuts
 
@@ -33,8 +35,10 @@ A cross-platform, native GPU-rendered desktop Pomodoro timer for **Windows, macO
 | `R` | Reset current phase |
 | `S` | Skip to next phase |
 | `1` / `2` / `3` | Switch to Focus / Short Break / Long Break |
+| `M` | Toggle Compact Mini Mode |
+| `T` | Toggle Always-on-Top |
 | `,` | Toggle Settings panel |
-| `Esc` | Close Settings panel |
+| `Esc` | Close Settings or exit Mini Mode |
 
 ## Download
 
@@ -88,6 +92,7 @@ cargo test
 cargo run --features snapshot -- --snap docs/preview-dark.png --scene running --settle --scale 2
 cargo run --features snapshot -- --snap docs/preview-light.png --scene light --settle --scale 2
 cargo run --features snapshot -- --snap docs/preview-settings.png --scene settings --settle --scale 2
+cargo run --features snapshot -- --snap docs/preview-mini.png --scene mini --size 300x168 --settle --scale 2
 ```
 
 ## Project Structure
@@ -95,7 +100,7 @@ cargo run --features snapshot -- --snap docs/preview-settings.png --scene settin
 ```text
 pomodorune/
 ├── .github/workflows/
-│   ├── build.yml                # Cross-platform CI matrix (Windows, macOS, Linux)
+│   ├── build.yml                # Cross-platform CI matrix (Windows x64/ARM64, macOS, Linux)
 │   ├── release.yml              # Unified cross-platform GitHub Release + SHA-256 + provenance
 │   └── screenshots.yml          # Manual Ubuntu headless 2x screenshot capture
 ├── assets/
@@ -104,14 +109,16 @@ pomodorune/
 ├── docs/
 │   ├── preview-dark.png
 │   ├── preview-light.png
-│   └── preview-settings.png
+│   ├── preview-settings.png
+│   ├── preview-mini.png
+│   └── social-preview.png
 ├── packaging/
 │   └── linux/pomodorune.desktop # FreeDesktop launcher entry
 ├── src/
-│   ├── main.rs                  # Entry point, shortcuts, notifications, taskbar, ticker
+│   ├── main.rs                  # Entry point, shortcuts, notifications, taskbar, window sync
 │   ├── model.rs                 # Pure Pomodoro state machine + unit tests
-│   ├── storage.rs               # Zero-dependency OS-native settings persistence
-│   └── ui.rs                    # Rune + rune-kit views + headless UI tests
+│   ├── storage.rs               # Zero-dependency OS-native settings & daily stats persistence
+│   └── ui.rs                    # Full, Compact Mini, and Settings views + headless UI tests
 ├── build.rs                     # Embeds Windows icon & product metadata via winresource
 ├── Cargo.toml
 ├── rust-toolchain.toml
