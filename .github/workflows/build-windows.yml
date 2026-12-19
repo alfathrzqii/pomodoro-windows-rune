@@ -3,10 +3,23 @@ name: Build Windows Pomodoro
 on:
   push:
     branches: [main]
-    tags: ["v*"]
+    paths:
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
   pull_request:
     branches: [main]
+    paths:
+      - "src/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
@@ -48,13 +61,3 @@ jobs:
           name: pomodoro-windows-rune-x86_64
           path: dist/pomodoro-windows-rune-x86_64.zip
           retention-days: 30
-
-      - name: Create GitHub Release on tag push
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          prerelease: ${{ contains(github.ref_name, '-') }}
-          generate_release_notes: true
-          files: |
-            dist/pomodoro-windows-rune.exe
-            dist/pomodoro-windows-rune-x86_64.zip
