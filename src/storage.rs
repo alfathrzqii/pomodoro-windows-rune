@@ -21,11 +21,37 @@ impl Default for SavedSettings {
 }
 
 fn config_path() -> Option<PathBuf> {
-    if let Ok(appdata) = std::env::var("APPDATA")
-        && !appdata.trim().is_empty()
+    #[cfg(target_os = "windows")]
+    {
+        if let Ok(appdata) = std::env::var("APPDATA")
+            && !appdata.trim().is_empty()
+        {
+            return Some(
+                PathBuf::from(appdata)
+                    .join("pomodorune")
+                    .join("settings.conf"),
+            );
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(home) = std::env::var("HOME")
+            && !home.trim().is_empty()
+        {
+            return Some(
+                PathBuf::from(home)
+                    .join("Library")
+                    .join("Application Support")
+                    .join("pomodorune")
+                    .join("settings.conf"),
+            );
+        }
+    }
+    if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME")
+        && !xdg.trim().is_empty()
     {
         return Some(
-            PathBuf::from(appdata)
+            PathBuf::from(xdg)
                 .join("pomodorune")
                 .join("settings.conf"),
         );

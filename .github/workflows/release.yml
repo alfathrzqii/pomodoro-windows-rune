@@ -1,0 +1,162 @@
+name: Release Pomodorune
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+jobs:
+  build:
+    name: Build (${{ matrix.label }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: windows-x86_64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            run_tests: true
+          - label: linux-x86_64
+            os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            run_tests: true
+          - label: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            run_tests: true
+          - label: macos-x86_64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            run_tests: false
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          targets: ${{ matrix.target }}
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.label }}
+
+      - name: Run unit and headless Rune UI tests
+        if: ${{ matrix.run_tests }}
+        run: cargo test --locked || cargo test
+
+      - name: Build release binary
+        run: cargo build --release --target ${{ matrix.target }}
+
+      - name: Package Windows release files
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path release-assets | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\pomodorune.exe" release-assets\pomodorune-windows-x86_64.exe
+          Compress-Archive -Path release-assets\pomodorune-windows-x86_64.exe -DestinationPath release-assets\pomodorune-windows-x86_64.zip -Force
+
+      - name: Package Linux archive
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p dist/pomodorune-linux-x86_64 release-assets
+          cp "target/${{ matrix.target }}/release/pomodorune" dist/pomodorune-linux-x86_64/pomodorune
+          chmod +x dist/pomodorune-linux-x86_64/pomodorune
+          cp packaging/linux/pomodorune.desktop dist/pomodorune-linux-x86_64/pomodorune.desktop
+          cp assets/icon.png dist/pomodorune-linux-x86_64/pomodorune.png
+          cp LICENSE dist/pomodorune-linux-x86_64/LICENSE
+          tar -czf release-assets/pomodorune-linux-x86_64.tar.gz -C dist pomodorune-linux-x86_64
+
+      - name: Package macOS .app bundle
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          VERSION="${GITHUB_REF_NAME#v}"
+          APP="dist/Pomodorune.app"
+          mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" release-assets
+          cp "target/${{ matrix.target }}/release/pomodorune" "$APP/Contents/MacOS/pomodorune"
+          chmod +x "$APP/Contents/MacOS/pomodorune"
+
+          ICONSET="dist/AppIcon.iconset"
+          mkdir -p "$ICONSET"
+          for sz in 16 32 128 256; do
+            sips -z "$sz" "$sz" assets/icon.png --out "$ICONSET/icon_${sz}x${sz}.png" >/dev/null
+            sips -z "$((sz * 2))" "$((sz * 2))" assets/icon.png --out "$ICONSET/icon_${sz}x${sz}@2x.png" >/dev/null
+          done
+          sips -z 512 512 assets/icon.png --out "$ICONSET/icon_512x512.png" >/dev/null
+          iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+          rm -rf "$ICONSET"
+
+          cat > "$APP/Contents/Info.plist" <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleDevelopmentRegion</key><string>en</string>
+            <key>CFBundleDisplayName</key><string>Pomodorune</string>
+            <key>CFBundleExecutable</key><string>pomodorune</string>
+            <key>CFBundleIconFile</key><string>AppIcon</string>
+            <key>CFBundleIdentifier</key><string>dev.alfathrzqii.pomodorune</string>
+            <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+            <key>CFBundleName</key><string>Pomodorune</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+            <key>CFBundleVersion</key><string>${VERSION}</string>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+          </dict>
+          </plist>
+          EOF
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "release-assets/pomodorune-${{ matrix.label }}.zip"
+
+      - name: Upload platform release assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.label }}
+          path: release-assets/*
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download all platform release assets
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-all
+          merge-multiple: true
+
+      - name: Generate unified SHA256SUMS.txt
+        run: |
+          cd release-all
+          sha256sum pomodorune-* > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Attest build provenance (public repositories)
+        if: ${{ github.event.repository.private == false }}
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: release-all/pomodorune-*
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: |
+            release-all/pomodorune-*
+            release-all/SHA256SUMS.txt

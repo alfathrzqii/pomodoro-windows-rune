@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Pomodorune
+Comment=Native GPU-rendered Pomodoro desktop timer built with Rune
+Exec=pomodorune
+Icon=pomodorune
+Terminal=false
+Categories=Utility;Office;Clock;
+StartupWMClass=dev.alfathrzqii.pomodorune

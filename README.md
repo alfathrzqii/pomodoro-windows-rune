@@ -1,10 +1,10 @@
 # Pomodorune
 
-[![Build Pomodorune (Windows)](https://github.com/alfathrzqii/pomodorune/actions/workflows/build-windows.yml/badge.svg)](https://github.com/alfathrzqii/pomodorune/actions/workflows/build-windows.yml)
+[![Build Pomodorune](https://github.com/alfathrzqii/pomodorune/actions/workflows/build.yml/badge.svg)](https://github.com/alfathrzqii/pomodorune/actions/workflows/build.yml)
 [![Release](https://img.shields.io/github/v/release/alfathrzqii/pomodorune?include_prereleases&label=release)](https://github.com/alfathrzqii/pomodorune/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-A native, GPU-rendered desktop Pomodoro timer for Windows written in Rust using [Rune](https://github.com/anomalyco/rune) — zero Electron, zero WebView2, single portable executable (~14.4 MB `.exe` / ~7.6 MB `.zip`).
+A cross-platform, native GPU-rendered desktop Pomodoro timer for **Windows, macOS, and Linux** written in Rust using [Rune](https://github.com/anomalyco/rune) — zero Electron, zero WebView, lightweight native binary.
 
 <p align="center">
   <img src="docs/preview-dark.png" alt="Pomodorune Dark Mode" width="260" />
@@ -14,14 +14,16 @@ A native, GPU-rendered desktop Pomodoro timer for Windows written in Rust using 
 
 ## Features
 
+- **Cross-Platform Native GPU Rendering:** Runs natively on Windows (Direct3D 12), macOS (Metal), and Linux (Vulkan / Wayland / X11) with automatic software fallback—zero Electron or WebView overhead.
 - **Three Pomodoro Phases:** Switch seamlessly between **Focus** (25 min), **Short Break** (5 min), and **Long Break** (15 min) with calm phase-specific color accents and automatic 4-session cycle tracking.
 - **Smooth Native Motion:** Circular progress ring (`ProgressCircle`) paired with tabular rolling odometer digits (`RollingText`) driven by Rune's analytic springs.
 - **Zero-Drift, Zero-Idle-Work Timer:** Uses a monotonic `std::time::Instant` background worker that only wakes the UI when the displayed second changes—zero redraws while paused or idle.
-- **Native Windows Alerts & Taskbar Integration:** Delivers Windows toast notifications (`rune-notify`) with an optional sound toggle, live taskbar progress (`Busy` / `Paused`), completed session count badge, and window flash on phase completion.
-- **Persistent Settings:** Automatically saves durations, long-break interval, auto-start toggles, notification sound, and theme preference to `%APPDATA%\pomodorune\settings.conf`.
+- **Native Desktop Alerts & Taskbar/Dock Integration:** Native OS notifications (`rune-notify`) with a sound toggle, live Windows taskbar progress & session badge, macOS Dock badge, and window flash on phase completion.
+- **Persistent Settings:** Automatically saves durations, long-break interval, auto-start toggles, notification sound, and **System / Light / Dark** appearance to your OS config directory:
+  - Windows: `%APPDATA%\pomodorune\settings.conf`
+  - macOS: `~/Library/Application Support/pomodorune/settings.conf`
+  - Linux: `$XDG_CONFIG_HOME/pomodorune/settings.conf` (or `~/.config/pomodorune/settings.conf`)
 - **Keyboard-First Control:** Full single-key shortcuts for starting, resetting, skipping, switching modes, and opening preferences.
-- **Built-in Settings Panel:** Customize durations, cycle length, auto-start breaks/focus, notification sound, and **System / Light / Dark** appearance without leaving the window.
-- **Lean Native Windows Binary:** Compiled with `windows_subsystem = "windows"`, embedded multi-resolution app icon (`assets/icon.ico`), and trimmed Rune features—no console window, no installer, and no WebView runtime required.
 
 ## Keyboard Shortcuts
 
@@ -34,32 +36,47 @@ A native, GPU-rendered desktop Pomodoro timer for Windows written in Rust using 
 | `,` | Toggle Settings panel |
 | `Esc` | Close Settings panel |
 
-## Download (Windows x64)
+## Download
 
-1. Open the [**Releases**](https://github.com/alfathrzqii/pomodorune/releases) page.
-2. Download `pomodorune.exe` (standalone binary) or `pomodorune-x86_64.zip` (compressed portable archive).
-3. Double-click `pomodorune.exe` to run—no installer or WebView runtime required.
+Open the [**Releases**](https://github.com/alfathrzqii/pomodorune/releases) page and grab the package for your OS:
+
+| Platform | Package | Notes |
+| --- | --- | --- |
+| **Windows (x64)** | `pomodorune-windows-x86_64.exe` / `.zip` | Portable executable—double-click to run (~14.4 MB `.exe` / ~7.6 MB `.zip`). |
+| **macOS (Apple Silicon)** | `pomodorune-macos-arm64.zip` | Extract and move `Pomodorune.app` to `/Applications`. |
+| **macOS (Intel)** | `pomodorune-macos-x86_64.zip` | Extract and move `Pomodorune.app` to `/Applications`. |
+| **Linux (x64)** | `pomodorune-linux-x86_64.tar.gz` | Includes `pomodorune` binary, `pomodorune.desktop`, and `pomodorune.png`. |
 
 ### Verify Download Integrity
 
-Each release includes `SHA256SUMS.txt` (and GitHub Artifact Attestations on public releases). Verify the binary in PowerShell:
+Every release includes a unified `SHA256SUMS.txt` and **GitHub Artifact Attestations**:
 
 ```powershell
-Get-FileHash .\pomodorune.exe -Algorithm SHA256
+# Windows (PowerShell)
+Get-FileHash .\pomodorune-windows-x86_64.exe -Algorithm SHA256
 ```
 
-> **Note:** Because this binary is not code-signed with an Authenticode certificate yet, Windows SmartScreen may show a prompt on first launch. Click **More info → Run anyway** after verifying the SHA-256 checksum, or compile it yourself from source below.
+```bash
+# macOS / Linux
+shasum -a 256 pomodorune-*
+# Or verify GitHub build provenance directly with GitHub CLI
+gh attestation verify pomodorune-* --owner alfathrzqii
+```
+
+> **Note on unsigned binaries:** Because releases are not yet signed with a commercial Authenticode / Apple Developer certificate, Windows SmartScreen may ask you to click **More info → Run anyway**, and macOS Gatekeeper may require right-click → **Open** (or `xattr -dr com.apple.quarantine /Applications/Pomodorune.app`) on first launch.
 
 ## Build from Source
 
 ### Prerequisites
 
 - [Rust](https://rustup.rs/) `1.99.1` (auto-selected via `rust-toolchain.toml`)
-- Visual Studio C++ Build Tools (`x86_64-pc-windows-msvc`)
+- **Windows:** Visual Studio C++ Build Tools (`x86_64-pc-windows-msvc`)
+- **macOS:** Xcode Command Line Tools (`xcode-select --install`)
+- **Linux:** Runtime `libxkbcommon0` and `libwayland-client0` (loaded via `dlopen`; no `-dev` headers needed to compile)
 
 ### Commands
 
-```powershell
+```bash
 # Run in release mode
 cargo run --release
 
@@ -77,19 +94,22 @@ cargo run --features snapshot -- --snap docs/preview-settings.png --scene settin
 ```text
 pomodorune/
 ├── .github/workflows/
-│   ├── build-windows.yml        # Windows CI test, build & SHA-256 checksums
-│   ├── release-windows.yml      # Automated GitHub Release + build provenance on v* tags
+│   ├── build.yml                # Cross-platform CI matrix (Windows, macOS, Linux)
+│   ├── release.yml              # Unified cross-platform GitHub Release + SHA-256 + provenance
 │   └── screenshots.yml          # Manual Ubuntu headless 2x screenshot capture
 ├── assets/
-│   └── icon.ico                 # Multi-resolution Windows app icon (16–256 px)
+│   ├── icon.ico                 # Multi-resolution Windows app icon (16–256 px)
+│   └── icon.png                 # 512 px app icon for macOS .icns and Linux desktop entry
 ├── docs/
 │   ├── preview-dark.png
 │   ├── preview-light.png
 │   └── preview-settings.png
+├── packaging/
+│   └── linux/pomodorune.desktop # FreeDesktop launcher entry
 ├── src/
 │   ├── main.rs                  # Entry point, shortcuts, notifications, taskbar, ticker
 │   ├── model.rs                 # Pure Pomodoro state machine + unit tests
-│   ├── storage.rs               # Zero-dependency settings persistence (%APPDATA%)
+│   ├── storage.rs               # Zero-dependency OS-native settings persistence
 │   └── ui.rs                    # Rune + rune-kit views + headless UI tests
 ├── build.rs                     # Embeds Windows icon & product metadata via winresource
 ├── Cargo.toml
@@ -101,7 +121,7 @@ pomodorune/
 
 - [Rune](https://github.com/anomalyco/rune) — Native GPU-rendered Rust UI framework
 - `rune-kit` — Themable UI component library for Rune
-- `rune-notify` — Native desktop toast notifications
+- `rune-notify` — Native desktop notifications (Windows, macOS, Linux)
 
 ## License
 

@@ -3,5 +3,6 @@
 *.pdb
 *.png
 !docs/*.png
+!assets/*.png
 *.json
 !.github/**
