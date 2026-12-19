@@ -1,0 +1,64 @@
+name: Capture README Screenshots
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_to_repo:
+        description: "Commit generated screenshots to docs/ on this branch"
+        type: boolean
+        default: true
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  capture-screenshots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build snapshot binary
+        run: cargo build --features snapshot
+
+      - name: Render headless UI screenshots (2x)
+        run: |
+          mkdir -p docs
+          BIN="./target/debug/pomodoro-windows-rune"
+          timeout 60 "$BIN" --snap docs/preview-dark.png --scene running --settle --scale 2
+          timeout 60 "$BIN" --snap docs/preview-light.png --scene light --settle --scale 2
+          timeout 60 "$BIN" --snap docs/preview-settings.png --scene settings --settle --scale 2
+          ls -lh docs/preview-*.png
+
+      - name: Upload screenshot artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pomodoro-screenshots
+          path: docs/preview-*.png
+          retention-days: 14
+
+      - name: Commit screenshots to docs/
+        if: ${{ inputs.commit_to_repo != false }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/preview-dark.png docs/preview-light.png docs/preview-settings.png
+          if git diff --cached --quiet; then
+            echo "No screenshot changes to commit."
+          else
+            git commit -m "docs: update headless UI screenshots"
+            git push
+          fi
