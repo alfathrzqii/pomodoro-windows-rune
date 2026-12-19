@@ -32,12 +32,15 @@ jobs:
       - name: Build Windows release binary
         run: cargo build --release
 
-      - name: Package Windows release files
+      - name: Package Windows release files & report size
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path dist | Out-Null
           Copy-Item target\release\pomodoro-windows-rune.exe dist\pomodoro-windows-rune.exe
           Compress-Archive -Path dist\pomodoro-windows-rune.exe -DestinationPath dist\pomodoro-windows-rune-x86_64.zip -Force
+          $exeMB = [math]::Round((Get-Item dist\pomodoro-windows-rune.exe).Length / 1MB, 2)
+          $zipMB = [math]::Round((Get-Item dist\pomodoro-windows-rune-x86_64.zip).Length / 1MB, 2)
+          Write-Host "BINARY_SIZE: exe=${exeMB}MB zip=${zipMB}MB"
 
       - name: Upload Windows portable ZIP artifact
         uses: actions/upload-artifact@v4
